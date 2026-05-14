@@ -1,0 +1,268 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id            String   @id @default(uuid())
+  name          String
+  email         String   @unique
+  password_hash String
+  role          String   // student, org, mentor, admin
+  college_id    String?
+  avatar_url    String?
+  bio           String?
+  verified      Boolean  @default(false)
+  created_at    DateTime @default(now())
+
+  college          College?         @relation(fields: [college_id], references: [id])
+  student_profile  StudentProfile?
+  skills           UserSkill[]
+  team_members     TeamMember[]
+  applications     Application[]
+  messages         Message[]
+  comments         Comment[]
+  evaluations      Evaluation[]     @relation("Evaluator")
+  endorsements_given Endorsement[]  @relation("Endorser")
+  endorsements_received Endorsement[] @relation("Endorsed")
+  notifications    Notification[]
+}
+
+model College {
+  id          String   @id @default(uuid())
+  name        String
+  location    String
+  state       String
+  affiliation String?
+  logo_url    String?
+  users       User[]
+}
+
+model StudentProfile {
+  id             String  @id @default(uuid())
+  user_id        String  @unique
+  year_of_study  Int?
+  degree         String?
+  department     String?
+  github_url     String?
+  linkedin_url   String?
+  portfolio_url  String?
+  cgpa           Float?
+  resume_url     String?
+
+  user           User    @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model Skill {
+  id          String   @id @default(uuid())
+  name        String   @unique
+  category    String   // technical, creative, management, research
+  description String?
+  user_skills UserSkill[]
+  endorsements Endorsement[]
+}
+
+model UserSkill {
+  id                String  @id @default(uuid())
+  user_id           String
+  skill_id          String
+  proficiency_level Int     // 1-5
+  verified          Boolean @default(false)
+  endorsement_count Int     @default(0)
+
+  user  User  @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  skill Skill @relation(fields: [skill_id], references: [id], onDelete: Cascade)
+
+  @@unique([user_id, skill_id])
+}
+
+model Hackathon {
+  id               String   @id @default(uuid())
+  title            String
+  description      String
+  organizer        String
+  start_date       DateTime
+  end_date         DateTime
+  location         String   // online, city name, or hybrid
+  status           String   // upcoming, ongoing, completed
+  banner_url       String?
+  prizes           String?
+  rules            String?
+  registration_deadline DateTime
+  created_at       DateTime @default(now())
+
+  problems         ProblemStatement[]
+}
+
+model ProblemStatement {
+  id               String   @id @default(uuid())
+  org_id           String
+  hackathon_id     String?
+  title            String
+  description      String
+  domain           String
+  difficulty_level String
+  team_size_min    Int
+  team_size_max    Int
+  deadline         DateTime
+  status           String   // open, active, closed, completed
+  tags             String[]
+  reward_info      String?
+
+  hackathon        Hackathon?       @relation(fields: [hackathon_id], references: [id])
+  teams            Team[]
+  applications     Application[]
+  announcements    Announcement[]
+}
+
+model Team {
+  id             String   @id @default(uuid())
+  problem_id     String
+  name           String
+  status         String
+  formation_type String   // ai, manual
+  created_at     DateTime @default(now())
+  max_members    Int
+
+  problem        ProblemStatement @relation(fields: [problem_id], references: [id])
+  members        TeamMember[]
+  applications   Application[]
+  projects       Project[]
+  messages       Message[]
+}
+
+model TeamMember {
+  id        String   @id @default(uuid())
+  team_id   String
+  user_id   String
+  role      String
+  joined_at DateTime @default(now())
+  status    String
+
+  team Team @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@unique([team_id, user_id])
+}
+
+model Application {
+  id         String   @id @default(uuid())
+  user_id    String
+  problem_id String
+  team_id    String?
+  cover_note String?
+  status     String   // pending, accepted, rejected
+  created_at DateTime @default(now())
+
+  user    User             @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  problem ProblemStatement @relation(fields: [problem_id], references: [id], onDelete: Cascade)
+  team    Team?            @relation(fields: [team_id], references: [id], onDelete: SetNull)
+}
+
+model Project {
+  id                 String   @id @default(uuid())
+  team_id            String
+  title              String
+  description        String
+  github_url         String?
+  demo_url           String?
+  documentation_url  String?
+  submission_status  String
+  submitted_at       DateTime?
+
+  team        Team         @relation(fields: [team_id], references: [id], onDelete: Cascade)
+  tasks       Task[]
+  evaluations Evaluation[]
+}
+
+model Message {
+  id           String   @id @default(uuid())
+  sender_id    String
+  team_id      String
+  content      String
+  message_type String   // text, file, system
+  created_at   DateTime @default(now())
+
+  sender User @relation(fields: [sender_id], references: [id], onDelete: Cascade)
+  team   Team @relation(fields: [team_id], references: [id], onDelete: Cascade)
+}
+
+model Task {
+  id          String   @id @default(uuid())
+  project_id  String
+  assigned_to String?
+  title       String
+  description String?
+  status      String   // todo, inprogress, done
+  priority    String
+  due_date    DateTime?
+
+  project  Project   @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  comments Comment[]
+}
+
+model Comment {
+  id         String   @id @default(uuid())
+  task_id    String
+  user_id    String
+  content    String
+  created_at DateTime @default(now())
+
+  task Task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
+
+model Announcement {
+  id         String   @id @default(uuid())
+  org_id     String
+  problem_id String?
+  title      String
+  content    String
+  created_at DateTime @default(now())
+
+  problem ProblemStatement? @relation(fields: [problem_id], references: [id], onDelete: SetNull)
+}
+
+model Evaluation {
+  id              String   @id @default(uuid())
+  evaluator_id    String   // mentor/org user_id
+  project_id      String
+  score           Float
+  feedback_text   String
+  criteria_scores Json
+  submitted_at    DateTime @default(now())
+
+  evaluator User    @relation("Evaluator", fields: [evaluator_id], references: [id])
+  project   Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+}
+
+model Endorsement {
+  id               String   @id @default(uuid())
+  endorser_id      String
+  endorsed_user_id String
+  skill_id         String
+  message          String?
+  created_at       DateTime @default(now())
+
+  endorser User  @relation("Endorser", fields: [endorser_id], references: [id], onDelete: Cascade)
+  endorsed User  @relation("Endorsed", fields: [endorsed_user_id], references: [id], onDelete: Cascade)
+  skill    Skill @relation(fields: [skill_id], references: [id], onDelete: Cascade)
+}
+
+model Notification {
+  id         String   @id @default(uuid())
+  user_id    String
+  type       String
+  title      String
+  message    String
+  read       Boolean  @default(false)
+  metadata   Json?
+  created_at DateTime @default(now())
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+}
